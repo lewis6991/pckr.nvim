@@ -542,7 +542,29 @@ local function update(plugin, disp, opts)
   end
 
   if opts and opts.check then
-    local ok, out = git_run({ 'rev-parse', '@{upstream}' }, { cwd = plugin.install_path })
+    local target = '@{upstream}'
+    if plugin.commit then
+      target = plugin.commit
+    elseif plugin.tag then
+      local tag = plugin.tag
+      if tag:match('%*') then
+        local err
+        tag, err = resolve_tag(plugin)
+        if not tag or tag == '' then
+          return false, err or 'Could not find a matching tag'
+        end
+      end
+      target = 'refs/tags/' .. tag
+    elseif plugin.branch then
+      target = resolve_branch(plugin.install_path, plugin.branch)
+      if not target then
+        return false, 'Could not find commit for branch ' .. plugin.branch
+      end
+    end
+    local ok, out = git_run(
+      { 'rev-parse', '--verify', target .. '^{commit}' },
+      { cwd = plugin.install_path }
+    )
     if not ok then
       log_err(plugin, 'failed rev-parse', out)
       return false, out
